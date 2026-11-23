@@ -414,13 +414,15 @@ body {
 @media (max-width: 1100px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
+    grid-template-rows: none;
   }
   .panel-filtros,
   .panel-resumen,
   .panel-tabla,
   .panel-graficos {
-    grid-column: 1 / 2;
+    grid-column: 1 / -1;
+    grid-row: auto;
+    min-width: 0;
   }
   .panel-resumen .cards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -431,9 +433,6 @@ body {
 }
 
 @media (max-width: 768px) {
-  .filtros-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .panel-resumen .cards-grid {
     grid-template-columns: repeat(1, minmax(0, 1fr));
   }
@@ -524,7 +523,79 @@ body {
 
 /* Reuse existing .btn styles for login button */
 
-.btn-eliminar-cotizacion { background: #7f1d1d; border-color: #b91c1c; color: #fee2e2; white-space: nowrap; }
-.btn-eliminar-cotizacion:hover { background: #991b1b; }
+@media (max-width: 640px) {
+  .top-bar {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    padding: 0.85rem;
+  }
 
-.btn-eliminar-cotizacion { margin-left: 6px; padding: 0; width: 22px; height: 22px; border-radius: 50%; font-size: 18px; line-height: 18px; vertical-align: middle; opacity: .75; }
+  .top-bar-actions {
+    flex-wrap: wrap;
+  }
+
+  .top-bar-actions .btn {
+    flex: 1 1 8rem;
+  }
+
+  .layout {
+    padding: 0.75rem 0.75rem 1.5rem;
+  }
+
+  .layout .panel {
+    padding: 0.85rem;
+  }
+
+  .filtros-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .campo-inline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .campo input[type="date"],
+  .campo input[type="text"],
+  .campo select,
+  .login-form-group input {
+    min-width: 0;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .campo-botones .btn {
+    width: 100%;
+  }
+
+  .top-bar-actions .btn,
+  .campo-botones .btn,
+  .chips label {
+    min-height: 44px;
+  }
+
+  .chips label {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .panel-resumen .card-total,
+  .footer {
+    overflow-wrap: anywhere;
+  }
+
+  .chart-card {
+    min-width: 0;
+  }
+
+  .chart-card canvas {
+    max-width: 100%;
+  }
+
+  .panel-header {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+}
