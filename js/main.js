@@ -841,13 +841,16 @@ function formatearMes(fecha) {
 }
 
 // CSV
-function formatearListaParaCsv(lista) {
+function formatearListaParaCsv(lista, soloNombres = false) {
   // Convierte arreglos de objetos (servicios, medicamentos, pruebas) en texto legible
   if (!Array.isArray(lista) || !lista.length) return "";
   return lista.map(item => {
+    if (soloNombres && typeof item === "string") return item.trim();
+    if (soloNombres && (!item || typeof item !== "object")) return "";
     if (item === null || typeof item !== "object") return String(item);
 
     const nombre    = (item.prueba || item.nombre || item.descripcion || item.concepto || "").toString().trim();
+    if (soloNombres) return nombre;
     const codigo    = (item.codigo || item.clave || "").toString().trim();
     const cantidad  = (item.cantidad || item.cant || "").toString().trim();
     const subtotal  = (item.subtotal || item.total || item.precio || "").toString().trim();
@@ -860,7 +863,7 @@ function formatearListaParaCsv(lista) {
 
     const texto = partes.join(" | ");
     return texto || JSON.stringify(item);
-  }).join(" || ");
+  }).filter(texto => !soloNombres || texto).join(" || ");
 }
 
 function exportarCsv(nombre, filas, detallado = false) {
@@ -882,6 +885,13 @@ function exportarCsv(nombre, filas, detallado = false) {
       r.telefono || "", r.sede || "",
       r.status1 || "", r.status2 || "", r.motivo || ""
     ]);
+    if (filas.some(r => r.marca === "NOMAD")) {
+      encabezados.push("prueba");
+      rows.forEach((row, i) => {
+        const { marca, pruebas } = filas[i];
+        row.push(marca === "NOMAD" ? formatearListaParaCsv(pruebas, true) : "");
+      });
+    }
   } else {
     encabezados = [
       "marca","folio","fechaEmision","fechaCierre","fechaProgramacion","fechaValidez",
@@ -914,9 +924,10 @@ function exportarCsv(nombre, filas, detallado = false) {
   csv += encabezados.join(sep) + "\n";
 
   rows.forEach(r => {
-    const linea = r.map(v => {
+    const linea = r.map((v, i) => {
       if (v === null || v === undefined) return "";
       const str = String(v).replace(/"/g, '""');
+      if (encabezados[i] === "prueba" && /[;"\r\n]/.test(str)) return '"' + str + '"';
       if (str.includes(sep) || str.includes("\n")) return `"\${str}"`;
       return str;
     }).join(sep);
