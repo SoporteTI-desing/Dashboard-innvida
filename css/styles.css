@@ -619,4 +619,9 @@ body {
     gap: 0.35rem;
   }
 }
-.efrain-sync-panel{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}.efrain-sync-panel h2{margin-bottom:.3rem}.efrain-sync-panel p{margin:0;font-size:.86rem;color:#4a5967}.efrain-sync-panel p[data-state=ok]{color:#15803d;font-weight:650}.efrain-sync-panel p[data-state=error]{color:#b42318;font-weight:650}.efrain-sync-panel p[data-state=pending]{color:#896011}.efrain-device-info{font-size:.78rem;color:#526578;margin-top:8px}.efrain-device-info code{overflow-wrap:anywhere;user-select:all}.efrain-device-info .btn{font-size:11px;padding:4px 8px;margin-left:7px}.efrain-device-info[hidden],.efrain-sync-panel button[hidden]{display:none!important}@media(max-width:640px){.efrain-sync-panel>div{width:100%}.efrain-sync-panel>button{width:100%}}
+/* Solo se muestra un aviso de conexión cuando falta cargar una fuente. */
+.quote-sync-notice{display:flex;gap:.75rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 .65rem;padding:.55rem .7rem;border:1px solid rgba(251,191,36,.28);border-radius:8px;color:#fcd34d;font-size:.82rem;background:rgba(120,53,15,.15)}
+.quote-sync-notice[hidden],.quote-sync-device[hidden],.quote-sync-notice button[hidden]{display:none!important}
+.quote-sync-device{margin-top:.35rem;font-size:.76rem;color:#cbd5e1;overflow-wrap:anywhere}
+.quote-sync-device code{user-select:all}
+.quote-sync-device .btn,.quote-sync-notice>.btn{font-size:.74rem;padding:4px 9px}

@@ -75,9 +75,16 @@ const authEfrain=getAuth(appEfrain);
 let efrainRows=[],efrainCanFollow=false,efrainAuthStarted=false,efrainUnsubscribe=null,efrainAuthGeneration=0;
 let efrainPending=false;
 const efEl=id=>document.getElementById(id);
-function efrainStatus(message,state="info"){const node=efEl("efrainSyncStatus");node.textContent=message;node.dataset.state=state;efEl("efrainRetry").hidden=state==="ok"||state==="pending"}
+// Sin panel ni indicador permanente: solo avisar en la tabla general si faltan registros.
+function efrainStatus(message,state="info"){
+  const node=efEl("efrainSyncStatus");
+  node.textContent=state==="error"?message:"";
+  node.dataset.state=state;
+  efEl("quoteSyncNotice").hidden=state!=="error";
+  efEl("efrainRetry").hidden=state!=="error";
+}
 function efrainClearRows(){if(efrainUnsubscribe){efrainUnsubscribe();efrainUnsubscribe=null}efrainRows=[];efrainCanFollow=false;recomputeAll()}
-function efrainError(err){const c=String(err?.code||"");if(c.includes("permission-denied"))return "Dispositivo pendiente de autorización para consultar las cotizaciones de Efraín. Copia el UID y solicita su autorización administrativa.";if(c.includes("auth/operation-not-allowed"))return "Activa el proveedor Anónimo en Firebase Authentication para conectar automáticamente.";if(c.includes("unavailable")||c.includes("network"))return "No hay conexión con Firebase. Revisa Internet.";return "No se pudo sincronizar la colección de Efraín. Revisa la configuración de Firebase."}
+function efrainError(err){const c=String(err?.code||"");if(c.includes("permission-denied"))return "No se cargaron todas las cotizaciones de SANARE. Falta habilitar la consulta de este navegador en Firebase.";if(c.includes("auth/operation-not-allowed"))return "No se cargaron todas las cotizaciones. Revisa el proveedor Anónimo de Firebase.";if(c.includes("unavailable")||c.includes("network"))return "No se cargaron todas las cotizaciones. Revisa Internet.";return "No se cargaron todas las cotizaciones. Revisa la conexión con Firebase."}
 function efrainDevice(user,show){if(user?.uid)efEl("efrainDeviceId").textContent=user.uid;efEl("efrainDeviceInfo").hidden=!show||!efEl("efrainDeviceId").textContent}
 async function initEfrainIntegration(force=false){
   if(efrainPending||!window.INNVIDA_DASHBOARD_ROLE||efrainAuthStarted&&!force)return;
@@ -644,7 +651,7 @@ function renderTabla(filas) {
       return td;
     };
 
-    const tdMarca   = document.createElement("td"); tdMarca.textContent = esEfrain?"SANARE · EFRAÍN":row.marca;if(esEfrain)tdMarca.title="Cotizador de Efraín";
+    const tdMarca   = document.createElement("td"); tdMarca.textContent = row.marca;
     const tdFolio   = crearCeldaTexto("folio", row.folio);
     const tdFecha   = document.createElement("td"); tdFecha.textContent = row.fechaEmision || "";
 
