@@ -619,3 +619,4 @@ body {
     gap: 0.35rem;
   }
 }
+.efrain-sync-panel{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}.efrain-sync-panel h2{margin-bottom:.3rem}.efrain-sync-panel p{margin:0;font-size:.86rem;color:#4a5967}.efrain-sync-panel p[data-state=ok]{color:#15803d;font-weight:650}.efrain-sync-panel p[data-state=error]{color:#b42318;font-weight:650}.efrain-sync-panel p[data-state=pending]{color:#896011}.efrain-login{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}.efrain-login label{display:flex;flex-direction:column;gap:4px;font-size:.82rem}.efrain-login input{border:1px solid #ccd5da;border-radius:6px;padding:8px;background:white;min-height:34px;max-width:100%}.efrain-login[hidden],.efrain-sync-panel button[hidden]{display:none!important}@media(max-width:640px){.efrain-login,.efrain-login label{width:100%}.efrain-login .btn{width:100%}}

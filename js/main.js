@@ -7,8 +7,11 @@ import {
   collection,
   onSnapshot,
   doc,
-  updateDoc
+  updateDoc,
+  getDocFromServer
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+
+import { getAuth, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 
 // CONFIG FIREBASE
 
@@ -62,6 +65,52 @@ const dbSanare = getFirestore(appSanare);
 const dbNomad  = getFirestore(appNomad);
 const dbNuevoSanare = getFirestore(appNuevoSanare);
 const dbPrixzNomad = getFirestore(appPrixzNomad);
+
+// La nueva integración queda aislada de las otras fuentes y del acceso local.
+const EFRAIN_COLLECTION="cotizaciones_efrain";
+const EFRAIN_ACCESS="cotizaciones_efrain_accesos";
+const appEfrain=initializeApp(firebaseConfigNuevoSanare,"efrainDashboardApp");
+const dbEfrain=getFirestore(appEfrain);
+const authEfrain=getAuth(appEfrain);
+let efrainRows=[],efrainCanFollow=false,efrainAuthStarted=false,efrainUnsubscribe=null,efrainAuthGeneration=0;
+const efEl=id=>document.getElementById(id);
+function efrainStatus(message,state="info"){const node=efEl("efrainSyncStatus");node.textContent=message;node.dataset.state=state}
+function efrainClearRows(){if(efrainUnsubscribe){efrainUnsubscribe();efrainUnsubscribe=null}efrainRows=[];efrainCanFollow=false;recomputeAll()}
+function efrainError(err){const c=String(err?.code||"");if(c.includes("permission-denied"))return "Acceso denegado. Solicita autorización para consultar cotizaciones de Efraín.";if(c.includes("auth/"))return "No se pudo iniciar sesión. Verifica correo y contraseña.";if(c.includes("unavailable")||c.includes("network"))return "No hay conexión con Firebase. Revisa Internet.";return "No se pudo sincronizar la colección de Efraín."}
+async function initEfrainIntegration(){
+  if(efrainAuthStarted||!window.INNVIDA_DASHBOARD_ROLE)return;
+  efrainAuthStarted=true;
+  try{
+    await setPersistence(authEfrain,browserSessionPersistence);
+    onAuthStateChanged(authEfrain,async user=>{
+      const generation=++efrainAuthGeneration;efrainClearRows();
+      efEl("efrainLoginForm").hidden=!!user;efEl("efrainSignOut").hidden=!user;
+      if(!user){efrainStatus("Conecta una cuenta Firebase autorizada para ver las cotizaciones de Efraín.");return}
+      efrainStatus("Verificando el permiso de consulta…","pending");
+      try{
+        const acl=await getDocFromServer(doc(dbEfrain,EFRAIN_ACCESS,user.uid));
+        if(generation!==efrainAuthGeneration)return;
+        const access=acl.exists()?acl.data():{};
+        if(access.consultar!==true&&access.seguimiento!==true)throw Object.assign(new Error("Sin permiso"),{code:"permission-denied"});
+        efrainCanFollow=access.seguimiento===true;
+        efrainUnsubscribe=onSnapshot(collection(dbEfrain,EFRAIN_COLLECTION),{includeMetadataChanges:true},snap=>{
+          if(generation!==efrainAuthGeneration)return;
+          efrainRows=snap.docs.map(mapEfrainDoc);
+          efrainStatus(snap.metadata.fromCache?"Reconectando con Firebase · "+efrainRows.length+" registros en esta sesión":"Sincronizado · "+efrainRows.length+" cotizaciones de Efraín",snap.metadata.fromCache?"pending":"ok");
+          recomputeAll();
+        },err=>{if(generation!==efrainAuthGeneration)return;efrainClearRows();efrainStatus(efrainError(err),"error")});
+      }catch(err){if(generation!==efrainAuthGeneration)return;efrainClearRows();efrainStatus(efrainError(err),"error")}
+    });
+    efEl("efrainLoginForm").addEventListener("submit",async e=>{
+      e.preventDefault();const button=efEl("efrainSignIn");if(button.disabled)return;button.disabled=true;efrainStatus("Iniciando sesión…","pending");
+      const password=efEl("efrainPassword");
+      try{await signInWithEmailAndPassword(authEfrain,efEl("efrainEmail").value.trim(),password.value)}
+      catch(err){efrainStatus(efrainError(err),"error")}
+      finally{password.value="";button.disabled=false}
+    });
+    efEl("efrainSignOut").onclick=async()=>{try{await signOut(authEfrain)}catch(err){efrainStatus(efrainError(err),"error")}};
+  }catch(err){efrainAuthStarted=false;efrainStatus(efrainError(err),"error")}
+}
 
 // Estatus
 const ESTATUS_1_OPCIONES = [
@@ -375,6 +424,21 @@ function mapNuevoSanareDoc(docSnap) {
   };
 }
 
+function mapEfrainDoc(docSnap){
+  const data=docSnap.data();
+  const m=Array.isArray(data.medicamentos)?data.medicamentos:[],s=Array.isArray(data.servicios)?data.servicios:[];
+  const held=data.total;
+  return {
+    origen:"SANARE_EFRAIN",idFirestore:docSnap.id,collection:EFRAIN_COLLECTION,
+    marca:"SANARE",folio:data.folio||"",fechaEmision:data.fechaEmision||"",fechaValidez:data.fechaValidez||"",
+    fechaCierre:data.fechaCierre||"",fechaProgramacion:data.fechaProgramacion||"",createdAt:data.updatedAt||"",
+    paciente:data.paciente||"",medico:data.medico||"",kam:data.kam||"",aseguradora:data.aseguradora||"",
+    telefono:data.telefono||"",sede:data.sede||"",direccion:data.direccion||"",esquema:data.esquema||"",dx:"",
+    total:typeof held==="number"&&Number.isFinite(held)&&held>=0?held:obtenerTotalConRespaldo(held,m,s),
+    servicios:s,medicamentos:m,status1:data.status1||"Sin seguimiento",status2:data.status2||"Sin aplicación",motivo:data.motivo||""
+  };
+}
+
 function mapPrixzNomadDoc(docSnap) {
   const data = docSnap.data();
   const items = Array.isArray(data.items) ? data.items : [];
@@ -420,7 +484,7 @@ function mapPrixzNomadDoc(docSnap) {
 }
 
 function recomputeAll() {
-  allRows = [...sanareRows, ...nomadRows, ...nuevoSanareRows, ...prixzNomadRows];
+  allRows = [...efrainRows, ...sanareRows, ...nomadRows, ...nuevoSanareRows, ...prixzNomadRows];
   aplicarFiltrosYRender();
 }
 
@@ -468,7 +532,10 @@ function renderTabla(filas) {
     tr.dataset.marca = row.marca;
     tr.dataset.collection = row.collection;
 
+    const esEfrain=row.origen==="SANARE_EFRAIN";
+    const puedeSeguimiento=esEfrain?efrainCanFollow&&puedeEditarEstatus():puedeEditarEstatus();
     const obtenerBaseDeDatos = () => {
+      if (esEfrain) return dbEfrain;
       if (row.origen === "SANARE_NUEVO") return dbNuevoSanare;
       if (row.origen === "SANARE") return dbSanare;
       if (row.origen === "PRIXZ_NOMAD") return dbPrixzNomad;
@@ -513,7 +580,7 @@ function renderTabla(filas) {
       const textoVisible = valorActual => opciones.formatear
         ? opciones.formatear(valorActual)
         : (valorActual ?? "");
-      if (!puedeEditarDetalleCompleto()) {
+      if (esEfrain || !puedeEditarDetalleCompleto()) {
         td.textContent = textoVisible(valor);
         if (opciones.alinearDerecha) td.style.textAlign = "right";
         return td;
@@ -583,7 +650,7 @@ function renderTabla(filas) {
       return td;
     };
 
-    const tdMarca   = document.createElement("td"); tdMarca.textContent = row.marca;
+    const tdMarca   = document.createElement("td"); tdMarca.textContent = esEfrain?"SANARE · EFRAÍN":row.marca;if(esEfrain)tdMarca.title="Cotizador de Efraín";
     const tdFolio   = crearCeldaTexto("folio", row.folio);
     const tdFecha   = document.createElement("td"); tdFecha.textContent = row.fechaEmision || "";
 
@@ -592,6 +659,7 @@ function renderTabla(filas) {
     inpFechaCierre.type = "date";
     inpFechaCierre.value = row.fechaCierre || "";
     inpFechaCierre.title = "Fecha de cierre";
+    if(esEfrain&&!puedeSeguimiento)inpFechaCierre.disabled=true;
     tdFechaCierre.appendChild(inpFechaCierre);
 
     const tdPac     = crearCeldaTexto("paciente", row.paciente);
@@ -610,8 +678,8 @@ function renderTabla(filas) {
       if (op === row.status1) o.selected = true;
       sel1.appendChild(o);
     });
-    sel1.disabled = !puedeEditarEstatus();
-    if (!puedeEditarEstatus()) sel1.title = "No tienes permiso para modificar Estatus 1";
+    sel1.disabled = !puedeSeguimiento;
+    if (!puedeSeguimiento) sel1.title = "No tienes permiso para modificar Estatus 1";
     tdStatus1.appendChild(sel1);
 
     const tdStatus2 = document.createElement("td");
@@ -622,8 +690,8 @@ function renderTabla(filas) {
       if (op === row.status2) o.selected = true;
       sel2.appendChild(o);
     });
-    sel2.disabled = !puedeEditarEstatus();
-    if (!puedeEditarEstatus()) sel2.title = "No tienes permiso para modificar Estatus 2";
+    sel2.disabled = !puedeSeguimiento;
+    if (!puedeSeguimiento) sel2.title = "No tienes permiso para modificar Estatus 2";
     tdStatus2.appendChild(sel2);
 
     const tdMotivo = document.createElement("td");
@@ -631,11 +699,13 @@ function renderTabla(filas) {
     inpMotivo.type = "text";
     inpMotivo.value = row.motivo || "";
     inpMotivo.placeholder = "Motivo / comentario...";
+    if(esEfrain&&!puedeSeguimiento)inpMotivo.disabled=true;
     tdMotivo.appendChild(inpMotivo);
 
     const guardarSeguimiento = async () => {
+      if(esEfrain&&!puedeSeguimiento)return;
       const cambios = { motivo: inpMotivo.value, fechaCierre: inpFechaCierre.value || "" };
-      if (puedeEditarEstatus()) {
+      if (puedeSeguimiento) {
         cambios.status1 = sel1.value;
         cambios.status2 = sel2.value;
       }
@@ -651,7 +721,7 @@ function renderTabla(filas) {
     // nunca debe aceptar/cerrar una cotización automáticamente.
     inpFechaCierre.addEventListener("change", guardarSeguimiento);
 
-    if (puedeEditarEstatus()) {
+    if (puedeSeguimiento) {
       sel1.addEventListener("change", guardarSeguimiento);
       sel2.addEventListener("change", guardarSeguimiento);
     }
@@ -1019,7 +1089,9 @@ function init() {
   initStatusFilters();
   initUIEvents();
   initRealtimeListeners();
-  document.addEventListener("innvida-session-ready", aplicarFiltrosYRender);
+  const onSession=()=>{aplicarFiltrosYRender();initEfrainIntegration()};
+  document.addEventListener("innvida-session-ready",onSession);
+  if(window.INNVIDA_DASHBOARD_ROLE)initEfrainIntegration();
 }
 
 document.addEventListener("DOMContentLoaded", init);
