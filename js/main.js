@@ -11,7 +11,7 @@ import {
   getDocFromServer
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
-import { getAuth, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import { getAuth, setPersistence, browserLocalPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 
 // CONFIG FIREBASE
 
@@ -73,44 +73,38 @@ const appEfrain=initializeApp(firebaseConfigNuevoSanare,"efrainDashboardApp");
 const dbEfrain=getFirestore(appEfrain);
 const authEfrain=getAuth(appEfrain);
 let efrainRows=[],efrainCanFollow=false,efrainAuthStarted=false,efrainUnsubscribe=null,efrainAuthGeneration=0;
+let efrainPending=false;
 const efEl=id=>document.getElementById(id);
-function efrainStatus(message,state="info"){const node=efEl("efrainSyncStatus");node.textContent=message;node.dataset.state=state}
+function efrainStatus(message,state="info"){const node=efEl("efrainSyncStatus");node.textContent=message;node.dataset.state=state;efEl("efrainRetry").hidden=state==="ok"||state==="pending"}
 function efrainClearRows(){if(efrainUnsubscribe){efrainUnsubscribe();efrainUnsubscribe=null}efrainRows=[];efrainCanFollow=false;recomputeAll()}
-function efrainError(err){const c=String(err?.code||"");if(c.includes("permission-denied"))return "Acceso denegado. Solicita autorización para consultar cotizaciones de Efraín.";if(c.includes("auth/"))return "No se pudo iniciar sesión. Verifica correo y contraseña.";if(c.includes("unavailable")||c.includes("network"))return "No hay conexión con Firebase. Revisa Internet.";return "No se pudo sincronizar la colección de Efraín."}
-async function initEfrainIntegration(){
-  if(efrainAuthStarted||!window.INNVIDA_DASHBOARD_ROLE)return;
-  efrainAuthStarted=true;
+function efrainError(err){const c=String(err?.code||"");if(c.includes("permission-denied"))return "Dispositivo pendiente de autorización para consultar las cotizaciones de Efraín. Copia el UID y solicita su autorización administrativa.";if(c.includes("auth/operation-not-allowed"))return "Activa el proveedor Anónimo en Firebase Authentication para conectar automáticamente.";if(c.includes("unavailable")||c.includes("network"))return "No hay conexión con Firebase. Revisa Internet.";return "No se pudo sincronizar la colección de Efraín. Revisa la configuración de Firebase."}
+function efrainDevice(user,show){if(user?.uid)efEl("efrainDeviceId").textContent=user.uid;efEl("efrainDeviceInfo").hidden=!show||!efEl("efrainDeviceId").textContent}
+async function initEfrainIntegration(force=false){
+  if(efrainPending||!window.INNVIDA_DASHBOARD_ROLE||efrainAuthStarted&&!force)return;
+  efrainPending=true;efrainAuthStarted=true;
+  const generation=++efrainAuthGeneration;efrainClearRows();efrainStatus("Conectando automáticamente con Firebase…","pending");
+  let user=null;
   try{
-    await setPersistence(authEfrain,browserSessionPersistence);
-    onAuthStateChanged(authEfrain,async user=>{
-      const generation=++efrainAuthGeneration;efrainClearRows();
-      efEl("efrainLoginForm").hidden=!!user;efEl("efrainSignOut").hidden=!user;
-      if(!user){efrainStatus("Conecta una cuenta Firebase autorizada para ver las cotizaciones de Efraín.");return}
-      efrainStatus("Verificando el permiso de consulta…","pending");
-      try{
-        const acl=await getDocFromServer(doc(dbEfrain,EFRAIN_ACCESS,user.uid));
-        if(generation!==efrainAuthGeneration)return;
-        const access=acl.exists()?acl.data():{};
-        if(access.consultar!==true&&access.seguimiento!==true)throw Object.assign(new Error("Sin permiso"),{code:"permission-denied"});
-        efrainCanFollow=access.seguimiento===true;
-        efrainUnsubscribe=onSnapshot(collection(dbEfrain,EFRAIN_COLLECTION),{includeMetadataChanges:true},snap=>{
-          if(generation!==efrainAuthGeneration)return;
-          efrainRows=snap.docs.map(mapEfrainDoc);
-          efrainStatus(snap.metadata.fromCache?"Reconectando con Firebase · "+efrainRows.length+" registros en esta sesión":"Sincronizado · "+efrainRows.length+" cotizaciones de Efraín",snap.metadata.fromCache?"pending":"ok");
-          recomputeAll();
-        },err=>{if(generation!==efrainAuthGeneration)return;efrainClearRows();efrainStatus(efrainError(err),"error")});
-      }catch(err){if(generation!==efrainAuthGeneration)return;efrainClearRows();efrainStatus(efrainError(err),"error")}
-    });
-    efEl("efrainLoginForm").addEventListener("submit",async e=>{
-      e.preventDefault();const button=efEl("efrainSignIn");if(button.disabled)return;button.disabled=true;efrainStatus("Iniciando sesión…","pending");
-      const password=efEl("efrainPassword");
-      try{await signInWithEmailAndPassword(authEfrain,efEl("efrainEmail").value.trim(),password.value)}
-      catch(err){efrainStatus(efrainError(err),"error")}
-      finally{password.value="";button.disabled=false}
-    });
-    efEl("efrainSignOut").onclick=async()=>{try{await signOut(authEfrain)}catch(err){efrainStatus(efrainError(err),"error")}};
-  }catch(err){efrainAuthStarted=false;efrainStatus(efrainError(err),"error")}
+    await setPersistence(authEfrain,browserLocalPersistence);
+    await authEfrain.authStateReady();
+    user=authEfrain.currentUser||(await signInAnonymously(authEfrain)).user;
+    efrainDevice(user,false);
+    const acl=await getDocFromServer(doc(dbEfrain,EFRAIN_ACCESS,user.uid));
+    if(generation!==efrainAuthGeneration)return;
+    const access=acl.exists()?acl.data():{};
+    if(access.consultar!==true&&access.seguimiento!==true)throw Object.assign(new Error("Sin permiso"),{code:"permission-denied"});
+    efrainCanFollow=access.seguimiento===true;
+    efrainUnsubscribe=onSnapshot(collection(dbEfrain,EFRAIN_COLLECTION),{includeMetadataChanges:true},snap=>{
+      if(generation!==efrainAuthGeneration)return;
+      efrainRows=snap.docs.map(mapEfrainDoc);
+      efrainStatus(snap.metadata.fromCache?"Reconectando con Firebase · "+efrainRows.length+" registros en esta sesión":"Sincronizado · "+efrainRows.length+" cotizaciones de Efraín",snap.metadata.fromCache?"pending":"ok");
+      recomputeAll();
+    },err=>{if(generation!==efrainAuthGeneration)return;efrainClearRows();efrainDevice(user,true);efrainStatus(efrainError(err),"error")});
+  }catch(err){if(generation!==efrainAuthGeneration)return;efrainClearRows();efrainDevice(user,true);efrainStatus(efrainError(err),"error")}
+  finally{efrainPending=false}
 }
+efEl("efrainRetry").onclick=()=>initEfrainIntegration(true);
+efEl("efrainCopyUid").onclick=async()=>{try{await navigator.clipboard.writeText(efEl("efrainDeviceId").textContent);efEl("efrainCopyUid").textContent="UID copiado";setTimeout(()=>efEl("efrainCopyUid").textContent="Copiar UID",1800)}catch(e){efEl("efrainCopyUid").textContent="Selecciona y copia el UID"}};
 
 // Estatus
 const ESTATUS_1_OPCIONES = [

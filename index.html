@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Dashboard Cotizaciones Sanaré & Nomad</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="stylesheet" href="css/styles.css?v=efrain1" />
+  <link rel="stylesheet" href="css/styles.css?v=efrain2" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
@@ -45,13 +45,10 @@
 
   <main class="layout">
     <section class="panel efrain-sync-panel">
-      <div><h2>Cotizaciones Efraín</h2><p id="efrainSyncStatus" role="status" aria-live="polite">Conecta una cuenta Firebase autorizada para recibir nuevas cotizaciones en tiempo real.</p></div>
-      <form id="efrainLoginForm" class="efrain-login">
-        <label>Correo Firebase <input id="efrainEmail" type="email" autocomplete="username" required></label>
-        <label>Contraseña <input id="efrainPassword" type="password" autocomplete="current-password" required></label>
-        <button class="btn primary" type="submit" id="efrainSignIn">Conectar Efraín</button>
-      </form>
-      <button class="btn secondary" id="efrainSignOut" type="button" hidden>Desconectar Efraín</button>
+      <div><h2>Cotizaciones Efraín</h2><p id="efrainSyncStatus" role="status" aria-live="polite">Conexión automática con el cotizador.</p>
+       <div id="efrainDeviceInfo" class="efrain-device-info" hidden><small>UID del dispositivo para autorización administrativa:</small><div><code id="efrainDeviceId"></code> <button type="button" class="btn secondary" id="efrainCopyUid">Copiar UID</button></div></div>
+      </div>
+      <button class="btn secondary" id="efrainRetry" type="button" hidden>Reintentar conexión</button>
     </section>
     <section class="panel panel-filtros">
       <h2>Filtros</h2>
@@ -261,6 +258,6 @@
     })();
   </script>
 
-  <script type="module" src="js/main.js?v=efrain1"></script>
+  <script type="module" src="js/main.js?v=efrain2"></script>
 </body>
 </html>
